@@ -339,7 +339,6 @@ def plot_benchmark_results(
     plot_relative : bool
         If True, plot the speedup ratio (spOccupancy time / biolith time).
     """
-
     try:
         import matplotlib.pyplot as plt
     except ImportError:
@@ -436,7 +435,6 @@ def plot_benchmark_results(
 
 def main():
     """Main function to run the benchmark and generate plots."""
-
     print("Biolith vs spOccupancy Benchmark")
     print("=" * 40)
 

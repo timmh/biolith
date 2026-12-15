@@ -728,7 +728,7 @@ def test_evaluation():
     )
 
     # Test log pointwise predictive density (lppd)
-    lppd(occu, posterior_samples, **data)
+    lppd(occu, results.mcmc.get_samples(), **data)
 
     # Test posterior predictive checks
     for group_by in ["site", "revisit"]:
@@ -744,7 +744,7 @@ def test_evaluation():
     residuals(posterior_samples, data["obs"])
 
     # Test deviance
-    deviance(occu, posterior_samples, **data)
+    deviance(occu, results.mcmc.get_samples(), **data)
 
     # Test diagnostics
     diagnostics(results.mcmc)
@@ -771,12 +771,13 @@ def test_site_random_effects():
 
     data, true_params = simulate(
         site_random_effects=True,
+        site_re_sd=1.0,  # Make site differences detectable in whole-history scores.
         obs_random_effects=False,
         deployment_days_per_site=7000,  # to ensure enough data for random effects
     )
 
     from biolith.evaluation import lppd
-    from biolith.utils import fit, predict
+    from biolith.utils import fit
 
     results = fit(
         occu,
@@ -785,8 +786,7 @@ def test_site_random_effects():
         num_samples=500,
         timeout=600,
     )
-    posterior_samples = predict(occu, results.mcmc, **data)
-    l = lppd(occu, posterior_samples, **data)
+    l = lppd(occu, results.mcmc.get_samples(), **data)
 
     results_re = fit(
         occu,
@@ -797,14 +797,13 @@ def test_site_random_effects():
         num_samples=500,
         timeout=600,
     )
-    posterior_samples_re = predict(
+    l_re = lppd(
         occu,
-        results_re.mcmc,
+        results_re.mcmc.get_samples(),
         **data,
         site_random_effects=True,
         obs_random_effects=False,
     )
-    l_re = lppd(occu, posterior_samples_re, **data)
 
     assert l_re >= 0.95 * l
     assert "site_re_sd" in results_re.samples

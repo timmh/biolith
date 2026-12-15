@@ -148,12 +148,6 @@ def nmixture(
     site_covs_flat, site_shape = flatten_covariates(site_covs)
     obs_covs_flat, obs_shape = flatten_covariates(obs_covs)
 
-    min_counts = None
-    if obs is not None:
-        obs_max = jnp.nanmax(jnp.nan_to_num(obs, nan=-jnp.inf), axis=0)
-        obs_max = jnp.where(jnp.isfinite(obs_max), obs_max, 0)
-        min_counts = obs_max.astype(int)
-
     with numpyro.plate("species", n_species, dim=-1):
 
         # Abundance and detection regression models
@@ -182,10 +176,6 @@ def nmixture(
                 abundance = numpyro.deterministic("abundance", jnp.exp(abu_linear))
                 support = jnp.arange(max_abundance + 1)
                 logits = dist.Poisson(abundance[..., None]).log_prob(support)
-                if min_counts is not None:
-                    logits = jnp.where(
-                        support < min_counts[..., None], -jnp.inf, logits
-                    )
                 numpyro.factor("N_i_trunc_norm", jsp.logsumexp(logits, axis=-1))
                 N_i = numpyro.sample(
                     "N_i",

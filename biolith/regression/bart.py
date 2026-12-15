@@ -14,10 +14,10 @@ from biolith.regression.abstract import AbstractRegression
 class BARTRegression(AbstractRegression):
     """Bayesian Additive Regression Trees (BART) in NumPyro.
 
-    This model computes a potentially non-linear predictor based on covariates
-    which are assumed to be standard normally distributed. The sum of the tree
-    predictions follows a zero-mean normal distribution with user specified
-    standard deviation via the ``scale`` parameter.
+    This model computes a potentially non-linear predictor based on covariates which are
+    assumed to be standard normally distributed. The sum of the tree predictions follows
+    a zero-mean normal distribution with user specified standard deviation via the
+    ``scale`` parameter.
     """
 
     def __init__(

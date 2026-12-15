@@ -107,7 +107,6 @@ def occu_comb(
     prior_obs_re_sd : dist.Distribution
         Prior for the standard deviation of observation-level random effects.
     """
-
     # Check input data
     assert (
         PC_obs is None or PC_obs.ndim == 4

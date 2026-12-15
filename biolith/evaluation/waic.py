@@ -1,9 +1,8 @@
 from typing import Callable, Dict
 
 import jax.numpy as jnp
-from jax.scipy.special import logsumexp
 
-from biolith.evaluation.log_likelihood import log_likelihood, log_likelihood_manual
+from biolith.evaluation.lppd import _lppd_from_log_likelihood, marginal_log_likelihood
 
 
 def waic(
@@ -28,18 +27,20 @@ def waic(
     .. math::
         p_{\text{WAIC}} = \sum_{i=1}^{n} \text{Var}_q(\log p(y_i | \theta^{(q)}))
 
-    where :math:`n` is the number of sites, :math:`Q` is the number of posterior samples,
-    :math:`y_i` is the observed detection history for site :math:`i` across :math:`J_i` revisits,
+    where :math:`n` is the number of detection histories, :math:`Q` is the number of posterior samples,
+    :math:`y_i` is the observed detection history across :math:`J_i` visits,
     and :math:`\theta^{(q)}` represents the model parameters in posterior sample :math:`q`.
 
-    This function uses an implementation based on the log likelihood of the model
-    given the posterior samples and the observed data.
+    As in :func:`lppd`, each species, site and period contributes one detection
+    history by default. Both terms use the same history likelihoods with
+    enumerated discrete states integrated out.
 
     Parameters
     ----------
     model_fn: The model function used to fit the data.
-    posterior_samples: A dictionary containing posterior samples from a fitted model.
-    **kwargs: Additional keyword arguments passed to the log_likelihood or model function.
+    posterior_samples: Raw parameter draws from ``results.mcmc.get_samples()``.
+    **kwargs: Model arguments including observations. Pass ``pointwise_plates``
+        to change which observations are scored together.
 
     Returns
     -------
@@ -48,109 +49,87 @@ def waic(
     Examples
     --------
     >>> from biolith.models import simulate, occu
-    >>> from biolith.utils import fit, predict
+    >>> from biolith.utils import fit
     >>> from biolith.evaluation import waic
     >>> data, _ = simulate()
     >>> results = fit(occu, **data)
-    >>> preds = predict(occu, results.mcmc, **data)
-    >>> waic_result = waic(occu, preds, **data)
+    >>> waic_result = waic(occu, results.mcmc.get_samples(), **data)
     >>> print(f"WAIC: {waic_result['waic']:.2f}")
     """
 
-    valid_obs = (
-        jnp.isfinite(kwargs["obs"])
-        & jnp.isfinite(kwargs["obs_covs"]).all(axis=-1)[None, ...]
-        & jnp.isfinite(kwargs["site_covs"]).all(axis=-1)[None, :, None, None]
-    )
-
-    # Get log likelihood: shape (n_samples, n_visits, n_sites) - match LPPD implementation
-    log_lik = log_likelihood(model_fn, posterior_samples, **kwargs)["y"].transpose(
-        (0, 4, 3, 2, 1)
-    )
-
-    # Calculate lppd for each valid observation - same as LPPD implementation
-    lppd = jnp.sum(
-        logsumexp(log_lik[:, valid_obs], axis=0) - jnp.log(log_lik.shape[0])
-    ).item()
-
-    # Calculate p_waic (effective number of parameters) - variance in log likelihood
-    p_waic = jnp.sum(jnp.var(log_lik[:, valid_obs], axis=0, ddof=1)).item()
-
-    # Calculate WAIC
-    waic_value = -2 * (lppd - p_waic)
-
-    return {"waic": waic_value, "p_waic": p_waic, "lppd": lppd}
-
-
-def waic_manual(
-    posterior_samples: Dict[str, jnp.ndarray],
-    data: Dict[str, jnp.ndarray],
-) -> Dict[str, float]:
-    """Calculates the Watanabe-Akaike Information Criterion (WAIC) for a non-false
-    positive, Bernoulli occupancy model using manual log likelihood calculations.
-
-    Parameters
-    ----------
-    posterior_samples: A dictionary containing posterior samples from a fitted model.
-    data: A dictionary containing observed data.
-
-    Returns
-    -------
-    Dict[str, float]: A dictionary containing 'waic', 'p_waic', and 'lppd' values.
-
-    Examples
-    --------
-    >>> from biolith.models import occu, simulate
-    >>> from biolith.utils import fit, predict
-    >>> from biolith.evaluation import waic_manual
-    >>> data, _ = simulate()
-    >>> results = fit(occu, **data)
-    >>> posterior_samples = predict(occu, results.mcmc, **data)
-    >>> waic_result = waic_manual(posterior_samples, data)
-    >>> print(f"WAIC: {waic_result['waic']:.2f}")
-    """
-
-    valid_obs = (
-        jnp.isfinite(data["obs"])
-        & jnp.isfinite(data["obs_covs"]).all(axis=-1)[None, ...]
-        & jnp.isfinite(data["site_covs"]).all(axis=-1)[None, :, None, None]
-    )
-
-    # Get manual log likelihood: shape (n_samples, n_sites, n_visits)
-    log_lik_manual = log_likelihood_manual(posterior_samples, data)
-
-    # Calculate lppd for each valid observation
-    lppd = jnp.sum(
-        logsumexp(log_lik_manual[:, valid_obs], axis=0)
-        - jnp.log(log_lik_manual.shape[0])
-    ).item()
-
-    # Calculate p_waic (effective number of parameters) - variance in log likelihood
-    p_waic = jnp.sum(jnp.var(log_lik_manual[:, valid_obs], axis=0, ddof=1)).item()
-
-    # Calculate WAIC
-    waic_value = -2 * (lppd - p_waic)
-
-    return {"waic": waic_value, "p_waic": p_waic, "lppd": lppd}
+    log_lik = marginal_log_likelihood(model_fn, posterior_samples, **kwargs)
+    lppd = _lppd_from_log_likelihood(log_lik)
+    p_waic = jnp.var(log_lik, axis=0, ddof=1).sum().item()
+    return {"waic": -2 * (lppd - p_waic), "p_waic": p_waic, "lppd": lppd}
 
 
 def test_waic():
+    from biolith.evaluation import lppd
+    from biolith.models import occu
+
+    data = dict(
+        site_covs=jnp.zeros((1, 1)),
+        obs_covs=jnp.zeros((1, 2, 2, 1)),
+        obs=jnp.array([[[[1, 0], [0, jnp.nan]]]]),
+    )
+    beta = jnp.array([[[0.0, 0.0]], [[jnp.log(3.0), 0.0]]])
+    draws = dict(beta=beta, alpha=jnp.zeros_like(beta))
+    # Occupancy probabilities are 0.5 and 0.75, with detection fixed at 0.5.
+    likelihood = jnp.array([[0.125, 0.75], [0.1875, 0.625]])
+    result = waic(occu, draws, **data)
+    expected_lppd = jnp.log(likelihood.mean(axis=0)).sum()
+    expected_penalty = jnp.log(likelihood).var(axis=0, ddof=1).sum()
+    assert result["lppd"] == lppd(occu, draws, **data)
+    assert jnp.allclose(result["lppd"], expected_lppd)
+    assert jnp.allclose(result["p_waic"], expected_penalty)
+    assert jnp.allclose(result["waic"], -2 * (expected_lppd - expected_penalty))
+
+    grouped = waic(occu, draws, pointwise_plates=("site",), **data)
+    joint = likelihood.prod(axis=1)
+    assert jnp.allclose(grouped["lppd"], jnp.log(joint.mean()))
+    assert jnp.allclose(grouped["p_waic"], jnp.log(joint).var(ddof=1))
+
+
+def test_vs_spoccupancy():
+    import pytest
+
+    try:
+        import rpy2.robjects as ro
+        from rpy2.robjects import numpy2ri
+        from rpy2.robjects.packages import importr
+    except ImportError:
+        pytest.skip("rpy2 is not installed.")
+
     from biolith.models import occu, simulate
-    from biolith.utils import fit, predict
 
-    data, _ = simulate(simulate_missing=True, random_seed=1)
-    results = fit(occu, **data)
-    posterior_samples = predict(occu, results.mcmc, **data)
+    data, _ = simulate(n_sites=20, deployment_days_per_site=28)
+    # Give half the sites one fewer visit.
+    data["obs"][0, ::2, 0, -1] = jnp.nan
 
-    waic_result = waic(occu, posterior_samples, **data)
-    waic_manual_result = waic_manual(posterior_samples, data)
-
-    for wr in [waic_result, waic_manual_result]:
-
-        # Check that all values are finite
-        assert jnp.isfinite(wr["waic"]), "WAIC should be finite."
-        assert jnp.isfinite(wr["p_waic"]), "p_WAIC should be finite."
-        assert jnp.isfinite(wr["lppd"]), "LPPD should be finite."
-
-        # Check that p_waic is positive
-        assert wr["p_waic"] > 0, "p_WAIC should be positive."
+    x = numpy2ri.py2rpy(data["site_covs"][:, 0])
+    w = numpy2ri.py2rpy(data["obs_covs"][:, 0, :, 0])
+    sp = importr("spOccupancy")
+    importr("base").set_seed(0)
+    fit = sp.PGOcc(
+        occ_formula=ro.Formula("~ x"),
+        det_formula=ro.Formula("~ w"),
+        data=ro.ListVector(
+            {
+                "y": numpy2ri.py2rpy(data["obs"][0, :, 0, :]),
+                "occ.covs": ro.DataFrame({"x": x}),
+                "det.covs": ro.ListVector({"w": w}),
+            }
+        ),
+        n_samples=100,
+        verbose=False,
+    )
+    # Use the same draws in both implementations, adding Biolith's species axis.
+    draws = {
+        name: numpy2ri.rpy2py(fit.rx2(f"{name}.samples"))[:, None, :]
+        for name in ("beta", "alpha")
+    }
+    reference = sp.waicOcc(fit)
+    result = waic(occu, draws, **data)
+    assert result["lppd"] == pytest.approx(reference.rx2("elpd")[0], rel=1e-6)
+    assert result["p_waic"] == pytest.approx(reference.rx2("pD")[0], rel=1e-6)
+    assert result["waic"] == pytest.approx(reference.rx2("WAIC")[0], rel=1e-6)

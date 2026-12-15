@@ -19,7 +19,6 @@ import numpyro.distributions as dist
 
 from biolith.evaluation.lppd import lppd
 from biolith.utils.fit import FitResult, fit
-from biolith.utils.predict import predict
 
 
 class GridSearchResult(NamedTuple):
@@ -50,8 +49,7 @@ def _fit_predict_eval_fold(
     random_seed,
     **kwargs,
 ):
-    """Helper function to run fit, predict, and lppd in a separate process."""
-
+    """Fit the model and score the validation fold in a separate process."""
     import os
 
     os.environ["XLA_PYTHON_CLIENT_PREALLOCATE"] = "false"
@@ -59,7 +57,6 @@ def _fit_predict_eval_fold(
 
     from biolith.evaluation.lppd import lppd
     from biolith.utils.fit import fit
-    from biolith.utils.predict import predict
 
     try:
         # Fit model on training data
@@ -81,24 +78,10 @@ def _fit_predict_eval_fold(
             **kwargs,
         )
 
-        # Generate predictions for validation data
-        val_predictions = predict(
-            model_fn,
-            train_result.mcmc,
-            site_covs=site_covs_val,
-            obs_covs=obs_covs_val,
-            obs=obs_val,
-            regressor_occ=regressor_occ,
-            regressor_det=regressor_det,
-            prior_beta=prior_occ,
-            prior_alpha=prior_det,
-            **kwargs,
-        )
-
         # Evaluate on validation data
         val_lppd = lppd(
             model_fn,
-            val_predictions,
+            train_result.mcmc.get_samples(),
             site_covs=site_covs_val,
             obs_covs=obs_covs_val,
             obs=obs_val,

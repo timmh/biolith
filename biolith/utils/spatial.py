@@ -10,7 +10,6 @@ from numpyro.handlers import scope
 
 def prepare_nngp(coords: np.ndarray, n_neighbors: int = 15, c: float = 1.5):
     """Compute nearest neighbor indices and squared distance matrix."""
-
     n_sites = coords.shape[0]
     dists_sq = ((coords[:, None, :] - coords[None, :, :]) ** 2).sum(axis=-1)
     neighbor_idx = np.zeros((n_sites, n_neighbors), dtype=int)
@@ -31,7 +30,6 @@ def sample_spatial_effects(
     prior_gp_length: dist.Distribution = dist.HalfNormal(1.0),
 ) -> jnp.ndarray:
     """Sample NNGP spatial effects used in occupancy models."""
-
     gp_sd = numpyro.sample("gp_sd", prior_gp_sd)
     gp_l = numpyro.sample("gp_l", prior_gp_length)
 

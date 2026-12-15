@@ -137,7 +137,6 @@ def fit(
 
 def _fit_worker(queue, model_fn, fit_kwargs):
     """Worker function to fit a model in a separate process."""
-
     try:
         result = fit(model_fn, **fit_kwargs)
         queue.put(result)
