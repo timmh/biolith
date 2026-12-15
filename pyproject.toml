@@ -7,7 +7,7 @@ name = "biolith"
 version = "0.1.0"
 description = "Bayesian Ecological Modeling in Python"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = {text = "MIT"}
 authors = [
     {name = "Timm Haucke", email = "haucke@mit.edu"}
@@ -28,7 +28,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-cuda11 = ["jax[cuda11]>=0.5.0"]
 cuda12 = ["jax[cuda12]>=0.5.0"]
 cuda13 = ["jax[cuda13]>=0.5.0"]
 tpu = ["jax[tpu]>=0.5.0"]
@@ -51,6 +50,16 @@ dev = [
 [project.urls]
 Documentation = "https://timm.haucke.xyz/biolith/"
 Source = "https://github.com/timmh/biolith"
+
+[tool.uv]
+conflicts = [
+    [
+        { extra = "cuda12" },
+        { extra = "cuda13" },
+        { extra = "tpu" },
+        { extra = "rocm" },
+    ],
+]
 
 [tool.setuptools]
 packages = {find = {}}
