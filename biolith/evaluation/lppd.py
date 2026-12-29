@@ -267,14 +267,14 @@ def test_other_likelihoods():
     draws = dict(beta=jnp.zeros((1, 1, 2)), alpha=jnp.zeros((1, 1, 2)))
     assert jnp.allclose(lppd(occu_cop, draws, **data), jnp.log((1 + jnp.exp(-2)) / 2))
 
-    # The N-mixture model restores the Poisson mass via numpyro.factor.
-    rn = lppd(occu_rn, draws, max_abundance=1, **data)
-    nm = lppd(nmixture, draws, max_abundance=1, **data)
-    assert jnp.allclose(rn, jnp.log((1 + 0.5**2) / 2))
-    assert jnp.allclose(nm, jnp.log(1 + 0.5**2) - 1)
-    assert jnp.allclose(
-        lppd(nmixture, draws, max_abundance=1, pointwise_plates=("site",), **data), nm
-    )
+    # Royle-Nichols and N-mixture models sum the original Poisson mass, once per nonempty history.
+    for model in (occu_rn, nmixture):
+        score = lppd(model, draws, max_abundance=1, **data)
+        assert jnp.allclose(score, jnp.log(1 + 0.5**2) - 1)
+        assert jnp.allclose(
+            lppd(model, draws, max_abundance=1, pointwise_plates=("site",), **data),
+            score,
+        )
 
     # Integrate detection per visit, then occupancy across both visits.
     one = jnp.ones(1)

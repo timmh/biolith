@@ -40,7 +40,9 @@ def predict(
     random_seed:
         Seed used for the random number generator.
     infer_discrete:
-        Whether to only sample discrete latent variables.
+        Whether to only sample discrete variables. For the abundance models
+        this returns forward draws of ``N_i`` and ``y`` from the full Poisson
+        and observation processes.
     timeout:
         Optional timeout (in seconds) for the prediction step.
     **kwargs:
@@ -64,11 +66,22 @@ def predict(
         prepare_data(site_covs, obs_covs, obs, session_duration)
     )
 
+    return_sites = None
+    if infer_discrete:
+        from biolith.models import nmixture, occu_rn
+
+        # Forward draws of N have unbounded support, so they cannot be
+        # enumerated by infer_discrete. Sample them and keep the discrete sites.
+        if model_fn in (nmixture, occu_rn):
+            infer_discrete = False
+            return_sites = ("N_i", "y")
+
     predictive = Predictive(
         model_fn,
         posterior_samples=mcmc.get_samples(),
         num_samples=num_samples,
         infer_discrete=infer_discrete,
+        return_sites=return_sites,
     )
     arguments = dict(
         site_covs=site_covs,

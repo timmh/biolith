@@ -2,12 +2,16 @@ from typing import Optional, Type
 
 import jax
 import jax.numpy as jnp
-import jax.scipy.special as jsp
 import numpy as np
 import numpyro
 import numpyro.distributions as dist
 
 from biolith.regression import AbstractRegression, LinearRegression
+from biolith.utils.distributions import (
+    DEFAULT_MAX_ABUNDANCE,
+    sample_abundance,
+    validate_max_abundance,
+)
 from biolith.utils.modeling import (
     flatten_covariates,
     mask_missing_obs,
@@ -21,7 +25,7 @@ def nmixture(
     obs_covs: jnp.ndarray,
     coords: Optional[jnp.ndarray] = None,
     ell: float = 1.0,
-    max_abundance: int = 100,
+    max_abundance: int = DEFAULT_MAX_ABUNDANCE,
     obs: Optional[jnp.ndarray] = None,
     n_species: int = 1,
     prior_beta: dist.Distribution = dist.Normal(),
@@ -116,12 +120,15 @@ def nmixture(
         assert n_periods == obs.shape[2], "obs must have n_periods columns"
         assert n_replicates == obs.shape[3], "obs must have n_replicates columns"
 
-    # Mask observations where covariates are missing
-    obs_mask = (
-        jnp.isnan(obs_covs).any(axis=-1)
-        | jnp.isnan(site_covs).any(axis=-1)[:, None, None]
-    )
-    obs = jnp.where(obs_mask[None, ...], jnp.nan, obs) if obs is not None else None
+    # Check fixed data before sampling, including when chains run in parallel.
+    with jax.ensure_compile_time_eval():
+        if obs is not None:
+            obs_mask = (
+                jnp.isnan(obs_covs).any(axis=-1)
+                | jnp.isnan(site_covs).any(axis=-1)[:, None, None]
+            )
+            obs = jnp.where(obs_mask[None, ...], jnp.nan, obs)
+        validate_max_abundance(max_abundance, counts=obs)
     obs_covs = jnp.nan_to_num(obs_covs)
     site_covs = jnp.nan_to_num(site_covs)
 
@@ -174,13 +181,10 @@ def nmixture(
 
                 # Abundance process
                 abundance = numpyro.deterministic("abundance", jnp.exp(abu_linear))
-                support = jnp.arange(max_abundance + 1)
-                logits = dist.Poisson(abundance[..., None]).log_prob(support)
-                numpyro.factor("N_i_trunc_norm", jsp.logsumexp(logits, axis=-1))
-                N_i = numpyro.sample(
-                    "N_i",
-                    dist.Categorical(logits=logits),
-                    infer={"enumerate": "parallel"},
+                N_i = sample_abundance(
+                    abundance,
+                    max_abundance,
+                    jnp.isfinite(obs) if obs is not None else None,
                 )
 
                 with numpyro.plate("replicate", n_replicates, dim=-4):
@@ -365,6 +369,9 @@ def simulate_nmixture(
 
 
 def test_nmixture():
+    from biolith.evaluation import diagnostics
+    from biolith.utils import fit
+
     data, true_params = simulate_nmixture(
         simulate_missing=True,
         deployment_days_per_site=70,
@@ -373,9 +380,7 @@ def test_nmixture():
         min_observation_rate=1.0,
         max_observation_rate=6.0,
     )
-    max_abundance = int(np.nanmax(data["obs"]))
-
-    from biolith.utils import fit
+    max_abundance = int(np.nanmax(data["obs"])) + 10
 
     results = fit(
         nmixture,
@@ -387,6 +392,9 @@ def test_nmixture():
         timeout=600,
     )
 
+    check = diagnostics(results.mcmc)
+    assert check["max_abundance"] == max_abundance
+    assert check["suggested_max_abundance"] >= max_abundance
     assert np.allclose(
         results.samples["abundance"].mean(),
         true_params["abundance"].mean(),

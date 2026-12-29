@@ -9,7 +9,11 @@ from numpyro.distributions.util import log1mexp
 from numpyro.util import not_jax_tracer
 
 from biolith.regression import AbstractRegression, LinearRegression
-from biolith.utils.distributions import RightTruncatedPoisson
+from biolith.utils.distributions import (
+    DEFAULT_MAX_ABUNDANCE,
+    sample_abundance,
+    validate_max_abundance,
+)
 from biolith.utils.modeling import flatten_covariates, reshape_predictions
 from biolith.utils.spatial import sample_spatial_effects, simulate_spatial_effects
 
@@ -20,7 +24,7 @@ def occu_rn(
     coords: Optional[jnp.ndarray] = None,
     ell: float = 1.0,
     false_positives_constant: bool = False,
-    max_abundance: int = 100,
+    max_abundance: int = DEFAULT_MAX_ABUNDANCE,
     obs: Optional[jnp.ndarray] = None,
     n_species: int = 1,
     prior_beta: dist.Distribution = dist.Normal(),
@@ -94,6 +98,7 @@ def occu_rn(
     """
 
     # Check input data
+    validate_max_abundance(max_abundance)
     assert (
         obs is None or obs.ndim == 4
     ), "obs must be None or of shape (n_species, n_sites, n_periods, n_replicates)"
@@ -148,7 +153,7 @@ def occu_rn(
     obs_covs = obs_covs.transpose((3, 2, 1, 0))
     # Categorical requires integer indices. Keep the original mask for both
     # NumPyro and the history scorer before replacing missing values with zero.
-    observed = True
+    observed = None
     if obs is not None:
         obs = obs.transpose((3, 2, 1, 0))
         observed = jnp.isfinite(obs)
@@ -186,11 +191,7 @@ def occu_rn(
                 # Abundance process (note: this model uses abundance instead of occupancy)
                 abundance = numpyro.deterministic("abundance", jnp.exp(abu_linear))
 
-                N_i = numpyro.sample(
-                    "N_i",
-                    RightTruncatedPoisson(abundance, max_cutoff=max_abundance),  # type: ignore
-                    infer={"enumerate": "parallel"},
-                )
+                N_i = sample_abundance(abundance, max_abundance, observed)
 
                 with numpyro.plate("replicate", n_replicates, dim=-4):
 
@@ -222,7 +223,9 @@ def occu_rn(
                     )
                     logits = jnp.stack((log_miss, log_hit), axis=-1)
 
-                    with numpyro.handlers.mask(mask=observed):
+                    with numpyro.handlers.mask(
+                        mask=observed if observed is not None else True
+                    ):
                         numpyro.sample(
                             "y",
                             # An impossible detection requires a -inf logit.
@@ -309,32 +312,16 @@ def simulate_rn(
 
         # Create matrix of detection covariates
         obs_covs = rng.normal(size=(n_sites, n_periods, n_replicates, n_obs_covs))
-        r_it = 1 / (
-            1
-            + np.exp(
-                -(
-                    alpha[:, 0][:, None, None, None]
-                    + np.tensordot(alpha[:, 1:], obs_covs, axes=([1], [3]))
-                )
-            )
+        det_linear = alpha[:, 0][:, None, None, None] + np.tensordot(
+            alpha[:, 1:], obs_covs, axes=([1], [3])
         )
 
-        # Create matrix of detections
-        obs = np.zeros((n_species, n_sites, n_periods, n_replicates))
-
-        # According to the Royle model in unmarked, false positives are generated only if the site is unoccupied
-        # Note this is different than how we think about false positives being a random occurrence per image.
-        # For now, this is generating positive/negative per time period, which is different than per image.
+        # A miss requires every individual to go undetected and no false positive.
         N_i_site = N_i.transpose(0, 2, 1)
-        p_it = 1.0 - (1.0 - r_it) ** N_i_site[..., None]
-        obs = rng.binomial(
-            n=1,
-            p=1 - (1 - p_it) * (1 - prob_fp),
-            size=(n_species, n_sites, n_periods, n_replicates),
+        log_miss = -N_i_site[..., None] * np.logaddexp(0, det_linear) + np.log1p(
+            -prob_fp
         )
-
-        # Convert counts into observed occupancy
-        obs = (obs >= 1) * 1.0
+        obs = rng.binomial(1, -np.expm1(log_miss)).astype(float)
 
         if simulate_missing:
             # Simulate missing data:
