@@ -12,12 +12,10 @@ import itertools
 import warnings
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Union
 
-import jax
 import jax.numpy as jnp
 import numpy as np
 import numpyro.distributions as dist
 
-from biolith.evaluation.lppd import lppd
 from biolith.utils.fit import FitResult, fit
 
 

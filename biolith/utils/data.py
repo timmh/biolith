@@ -144,6 +144,19 @@ def prepare_data(site_covs=None, obs_covs=None, obs=None, session_duration=None)
     return site_covs, obs_covs, obs, session_duration, site_covs_names, obs_covs_names
 
 
+def prepare_model_args(**kwargs):
+    """Prepare Biolith's standard survey inputs and retain model-specific arguments."""
+    # Other NumPyro models may use obs with a different layout.
+    if "site_covs" not in kwargs:
+        return kwargs, None, None
+    keys = ("site_covs", "obs_covs", "obs", "session_duration")
+    *inputs, site_names, obs_names = prepare_data(
+        **{k: kwargs.pop(k, None) for k in keys}
+    )
+    kwargs.update({k: v for k, v in zip(keys, inputs) if v is not None})
+    return kwargs, site_names, obs_names
+
+
 def rename_samples(
     samples, site_covs_names=None, obs_covs_names: Optional[List[str]] = None
 ):

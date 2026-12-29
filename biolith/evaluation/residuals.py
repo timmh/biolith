@@ -2,44 +2,10 @@ from typing import Callable
 
 import jax
 import jax.numpy as jnp
-from numpyro.infer import MCMC, Predictive
+from numpyro.infer import MCMC
 
 from biolith.utils.data import prepare_data
-
-
-def sample_latent_states(
-    model_fn: Callable,
-    mcmc: MCMC,
-    *,
-    obs: jax.Array,
-    random_seed: int = 0,
-    **kwargs,
-) -> dict[str, jax.Array]:
-    """Sample occupancy states conditional on the original detection histories.
-
-    Pass the fitted model, ``results.mcmc`` and the model arguments used for fitting,
-    including the four-dimensional ``obs`` array. The returned dictionary pairs each
-    posterior draw with one draw of ``z`` in (draw, period, site, species) order.
-    """
-    if obs is None or obs.ndim != 4:
-        raise ValueError("Expected obs with shape (species, site, period, replicate).")
-
-    samples = mcmc.get_samples()
-    if "psi" not in samples:
-        raise ValueError("Expected an occupancy model with posterior draws of psi.")
-    n_species, n_sites, n_periods, _ = obs.shape
-    if samples["psi"].shape[1:] != (n_sites, n_species):
-        raise ValueError("The sites and species in obs must match the fitted model.")
-
-    # Keep obs in the model so inference conditions z on every observed visit.
-    conditional = Predictive(
-        model_fn, posterior_samples=samples, infer_discrete=True, return_sites=("z",)
-    )
-    z = conditional(jax.random.PRNGKey(random_seed), obs=obs, **kwargs)["z"]
-
-    # NumPyro can drop singleton plate dimensions during discrete inference.
-    z = z.reshape(samples["psi"].shape[0], n_periods, n_sites, n_species)
-    return {**samples, "z": z}
+from biolith.utils.predict import sample_latent_states
 
 
 def residuals(
@@ -113,8 +79,8 @@ def residuals(
         random_seed=random_seed,
         **kwargs,
     )
-    if "prob_detection" not in samples:
-        raise ValueError("Expected a Bernoulli occupancy fit with prob_detection.")
+    if not {"psi", "z", "prob_detection"} <= samples.keys():
+        raise ValueError("Expected a Bernoulli occupancy fit.")
 
     z = samples["z"]
     # psi is shared across periods. Keep the draw axis aligned with z.

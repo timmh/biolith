@@ -9,6 +9,8 @@ from jax.scipy.special import logsumexp
 from numpyro import handlers
 from numpyro.contrib.funsor import enum, plate_to_enum_plate, trace
 
+from biolith.utils.modeling import inspect_model, select_samples
+
 
 def _pack(value, dims):
     # NumPyro omits all size-one axes from the dimension map.
@@ -111,49 +113,22 @@ def marginal_log_likelihood(
     """
 
     def score_draw(draw):
-        # Only static metadata from this prototype is used during JAX tracing.
-        prototype = handlers.trace(handlers.seed(model_fn, 0)).get_trace(**kwargs)
-        plate_dims = [
-            frame.dim
-            for site in prototype.values()
-            if site["type"] == "sample"
-            for frame in site["cond_indep_stack"]
-        ]
-        parameters = {
-            name
-            for name, site in prototype.items()
-            if site["type"] == "sample"
-            and not site["is_observed"]
-            and site["infer"].get("enumerate") != "parallel"
-        }
-        if missing := parameters - draw.keys():
-            raise ValueError(
-                f"Missing posterior parameters {sorted(missing)}. "
-                "Pass results.mcmc.get_samples() and the observed data."
-            )
-        model = handlers.substitute(model_fn, {name: draw[name] for name in parameters})
+        # Only static metadata from the prototype is used during JAX tracing.
+        sites = inspect_model(model_fn, **kwargs)
+        model = handlers.substitute(model_fn, select_samples(draw, sites.parameters))
         with plate_to_enum_plate():
-            enumerated = enum(model, first_available_dim=min(plate_dims, default=0) - 1)
+            enumerated = enum(model, first_available_dim=sites.first_available_dim)
             model_trace = trace(enumerated).get_trace(**kwargs)
         if pointwise_plates is not None:
-            return _marginalize(model_trace, parameters, pointwise_plates)
+            return _marginalize(model_trace, sites.parameters, pointwise_plates)
 
-        # Each stream can have its own replicate plate. Marginalize each
-        # separately so observations from different streams are never paired.
-        observations = {
-            name: site
-            for name, site in model_trace.items()
-            if site["type"] == "sample"
-            and site["is_observed"]
-            and not site["infer"].get("is_auxiliary")
-        }
-        if not observations:
-            raise ValueError("The model must have observed data.")
-        shared = {k: v for k, v in model_trace.items() if k not in observations}
+        # Each stream can have its own replicate plate. Marginalize each separately so observations from different streams are never paired.
+        shared = {k: v for k, v in model_trace.items() if k not in sites.observations}
         visits = []
-        for name, site in observations.items():
+        for name in sites.observations:
+            site = model_trace[name]
             plates = tuple(f.name for f in reversed(site["cond_indep_stack"]))
-            log_lik = _marginalize({**shared, name: site}, parameters, plates)
+            log_lik = _marginalize({**shared, name: site}, sites.parameters, plates)
             visits.append(log_lik.ravel())
         return jnp.concatenate(visits)
 

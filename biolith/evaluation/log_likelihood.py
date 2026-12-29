@@ -1,54 +1,52 @@
-from typing import Callable, Dict
+from typing import Callable
 
 import jax
 import jax.numpy as jnp
-import numpyro
+from numpyro import handlers
 from numpyro.infer import log_likelihood as numpyro_log_likelihood
+
+from biolith.utils.data import prepare_model_args
+from biolith.utils.modeling import inspect_model, prediction_mode, select_samples
 
 
 def log_likelihood(
     model_fn: Callable,
-    posterior_samples: Dict[str, jnp.ndarray],
-    observation_keys: set = {"y", "s", "y_pc", "y_aru", "scores"},
+    posterior_samples: dict[str, jax.Array],
     **kwargs,
-) -> dict[str, jnp.ndarray]:
+) -> dict[str, jax.Array]:
     r"""Calculate the log likelihood conditional on the supplied latent states.
 
     Parameters
     ----------
         model_fn: The model function used to fit the data.
-        posterior_samples: A dictionary containing posterior samples from a fitted model.
-        observation_keys: A set of keys that represent the observed data in the posterior samples.
-        **kwargs: Additional keyword arguments passed to the log_likelihood or model function.
+        posterior_samples: Raw parameter draws and all discrete states, as returned by ``sample_latent_states``. Use ``marginal_log_likelihood`` to integrate out the discrete states instead.
+        **kwargs: Model arguments including the observations to score.
     Returns
     -------
-        dict[str, jnp.ndarray]: The log likelihood for each sample and observation.
+        dict[str, jax.Array]: Per-draw log likelihoods keyed by observed sample site.
 
     Examples
     --------
     >>> from biolith.models import simulate, occu
-    >>> from biolith.utils import fit
-    >>> from biolith.evaluation.residuals import sample_latent_states
+    >>> from biolith.utils import fit, sample_latent_states
+    >>> from biolith.evaluation import log_likelihood
     >>> data, _ = simulate()
     >>> results = fit(occu, **data)
     >>> draws = sample_latent_states(occu, results.mcmc, **data)
     >>> log_lik = log_likelihood(occu, draws, **data)
     """
 
-    # Ensure posterior_samples does not contain observed samples,
-    # because otherwise NumPyro will compute the likelihood for
-    # the sampled values
-    posterior_samples = {
-        k: v for k, v in posterior_samples.items() if k not in observation_keys
-    }
-
-    with (
-        numpyro.handlers.block(),
-        numpyro.handlers.seed(rng_seed=jax.random.PRNGKey(0)),
-    ):
-        log_lik = numpyro_log_likelihood(model_fn, posterior_samples, **kwargs)
-
-    return log_lik
+    parallel = kwargs.pop("parallel", False)
+    batch_ndims = kwargs.pop("batch_ndims", 1)
+    arguments, *_ = prepare_model_args(**kwargs)
+    with handlers.block(), prediction_mode(False):
+        sites = inspect_model(model_fn, **arguments)
+        # NumPyro substitutes by name, even at observed and deterministic sites.
+        samples = select_samples(posterior_samples, sites.parameters | sites.states)
+        log_lik = numpyro_log_likelihood(
+            model_fn, samples, parallel=parallel, batch_ndims=batch_ndims, **arguments
+        )
+    return {name: log_lik[name] for name in sites.observations}
 
 
 def test_log_likelihood():
