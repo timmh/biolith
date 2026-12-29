@@ -754,7 +754,10 @@ def test_evaluation():
             )
 
     # Test residuals
-    residuals(posterior_samples, data["obs"])
+    occ_res, det_res = residuals(occu, results.mcmc, **data)
+    n_draws = results.samples["psi"].shape[0]
+    assert occ_res.shape == (n_draws, 1, data["site_covs"].shape[0], 1)
+    assert det_res.shape == (n_draws, *data["obs"].shape)
 
     # Test deviance
     deviance(occu, results.mcmc.get_samples(), **data)
