@@ -15,6 +15,17 @@ from biolith.utils.modeling import (
 from biolith.utils.spatial import sample_spatial_effects, simulate_spatial_effects
 
 
+class CountPoisson(dist.Poisson):
+    """Keep the exact zero-rate mass without differentiating log(0)."""
+
+    def log_prob(self, value):
+        zero = self.rate == 0
+        safe_rate = jnp.where(zero, 1.0, self.rate)
+        logp = dist.Poisson(safe_rate).log_prob(value)
+        # For a zero count, log P(Y=0) = -rate, including at the boundary
+        return jnp.where(value == 0, -self.rate, jnp.where(zero, -jnp.inf, logp))
+
+
 def occu_cop(
     site_covs: jnp.ndarray,
     obs_covs: jnp.ndarray,
@@ -250,7 +261,7 @@ def occu_cop(
                     with mask_missing_obs(obs):
                         numpyro.sample(
                             "y",
-                            dist.Poisson(session_duration * l_det),
+                            CountPoisson(session_duration * l_det),
                             obs=obs,
                         )
 
@@ -383,7 +394,7 @@ def simulate_cop(
         obs_covs=obs_covs,
         session_duration=session_duration_arr,
         obs=obs,
-        false_positives_constant=True,
+        false_positives_unoccupied=True,
         coords=coords,
         ell=ell,
     ), dict(
@@ -394,6 +405,33 @@ def simulate_cop(
         gp_sd=gp_sd,
         gp_l=gp_l,
     )
+
+
+def test_count_poisson_zero_rate():
+    counts = CountPoisson(jnp.array([0.0, 0.0, 100.0]))
+    logp = counts.log_prob(jnp.array([0, 1, 0]))
+    assert jnp.array_equal(logp, jnp.array([0.0, -jnp.inf, -100.0]))
+
+
+def test_occu_cop_zero_rate():
+    from numpyro.contrib.funsor import config_enumerate, enum, log_density
+
+    # At zero coefficients, psi = 1/2 and the occupied rate is 1 per visit.
+    data = dict(
+        site_covs=jnp.zeros((2, 1)),
+        obs_covs=jnp.zeros((2, 1, 3, 1)),
+        obs=jnp.array([[[[1.0, 0.0, jnp.nan]], [[0.0, 0.0, 0.0]]]]),
+    )
+    model = enum(config_enumerate(occu_cop), first_available_dim=-5)
+
+    def joint(intercept):
+        params = dict(beta=jnp.zeros((1, 2)), alpha=jnp.array([[intercept, 0.0]]))
+        return log_density(model, (), data, params)[0]
+
+    # The first site is occupied. The all-zero site's conditional occupancy is 1 / (1 + exp(3)). The Normal prior has zero slope at its mean.
+    value, grad = jax.value_and_grad(joint)(0.0)
+    assert jnp.isfinite(value)
+    assert jnp.allclose(grad, -1.0 - 3.0 / (1.0 + jnp.exp(3.0)))
 
 
 def test_occu():
