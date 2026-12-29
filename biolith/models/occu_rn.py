@@ -5,14 +5,12 @@ import jax.numpy as jnp
 import numpy as np
 import numpyro
 import numpyro.distributions as dist
+from numpyro.distributions.util import log1mexp
+from numpyro.util import not_jax_tracer
 
 from biolith.regression import AbstractRegression, LinearRegression
 from biolith.utils.distributions import RightTruncatedPoisson
-from biolith.utils.modeling import (
-    flatten_covariates,
-    mask_missing_obs,
-    reshape_predictions,
-)
+from biolith.utils.modeling import flatten_covariates, reshape_predictions
 from biolith.utils.spatial import sample_spatial_effects, simulate_spatial_effects
 
 
@@ -112,11 +110,6 @@ def occu_rn(
     if obs is not None:
         n_species = obs.shape[0]
 
-    # # TODO: re-enable
-    # if obs is not None:
-    #     assert obs.shape == (n_sites, time_periods), "obs must have shape (n_sites, time_periods)"
-    #     assert (obs[np.isfinite(obs)] >= 0).all() and (obs[np.isfinite(obs)] <= 1).all(), "Detections (obs) must be in {0,1} (or NaN for missing)."
-
     # Mask observations where covariates are missing
     obs_mask = (
         jnp.isnan(obs_covs).any(axis=-1)
@@ -153,7 +146,16 @@ def occu_rn(
     # Transpose in order to fit NumPyro's plate structure
     site_covs = site_covs.transpose((1, 0))
     obs_covs = obs_covs.transpose((3, 2, 1, 0))
-    obs = obs.transpose((3, 2, 1, 0)) if obs is not None else None
+    # Categorical requires integer indices. Keep the original mask for both
+    # NumPyro and the history scorer before replacing missing values with zero.
+    observed = True
+    if obs is not None:
+        obs = obs.transpose((3, 2, 1, 0))
+        observed = jnp.isfinite(obs)
+        obs = jnp.where(observed, obs, 0)
+        if not_jax_tracer(obs) and not jnp.all((obs == 0) | (obs == 1)):
+            raise ValueError("Detections must be 0, 1 or missing.")
+        obs = obs.astype(jnp.int32)
     site_covs_flat, site_shape = flatten_covariates(site_covs)
     obs_covs_flat, obs_shape = flatten_covariates(obs_covs)
 
@@ -199,23 +201,34 @@ def occu_rn(
                         obs_re = 0.0
 
                     # Detection process
-                    r_it = numpyro.deterministic(
-                        "prob_detection",
-                        jax.nn.sigmoid(
-                            reshape_predictions(reg_det(obs_covs_flat), obs_shape)
-                            + site_re_det
-                            + obs_re
-                        ),
+                    det_linear = (
+                        reshape_predictions(reg_det(obs_covs_flat), obs_shape)
+                        + site_re_det
+                        + obs_re
                     )
-                    p_it = 1.0 - (1.0 - r_it) ** N_i[None, ...]  # type: ignore
+                    numpyro.deterministic("prob_detection", jax.nn.sigmoid(det_linear))
 
-                    with mask_missing_obs(obs):
+                    log_miss = N_i * jax.nn.log_sigmoid(-det_linear) + jnp.log1p(
+                        jnp.negative(prob_fp_constant)
+                    )
+                    # Avoid the singular derivative of log1mexp at zero.
+                    # With N=0 and no false positives, log(N) gives -inf.
+                    # If r underflows, P(detection) is N * r to working precision.
+                    zero = log_miss == 0
+                    log_hit = jnp.where(
+                        zero,
+                        jnp.log(N_i) + jax.nn.log_sigmoid(det_linear),
+                        log1mexp(jnp.where(zero, -1.0, log_miss)),
+                    )
+                    logits = jnp.stack((log_miss, log_hit), axis=-1)
+
+                    with numpyro.handlers.mask(mask=observed):
                         numpyro.sample(
                             "y",
-                            dist.Bernoulli(
-                                1 - (1 - p_it) * (1 - prob_fp_constant)
-                            ),  # type: ignore
+                            # An impossible detection requires a -inf logit.
+                            dist.CategoricalLogits(logits, validate_args=False),
                             obs=obs,
+                            infer={"observed_mask": observed},
                         )
 
 

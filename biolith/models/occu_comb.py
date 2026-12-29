@@ -296,7 +296,9 @@ def occu_comb(
                     with mask_missing_obs(PC_obs):
                         numpyro.sample(
                             "y_pc",
-                            dist.Bernoulli(z * PC_prob_detection),  # type: ignore
+                            dist.ZeroInflatedDistribution(
+                                dist.Bernoulli(probs=PC_prob_detection), gate=1.0 - z
+                            ),
                             obs=PC_obs,
                         )
 

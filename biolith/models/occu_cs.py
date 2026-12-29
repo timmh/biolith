@@ -199,16 +199,16 @@ def occu_cs(
                         obs_re = 0.0
 
                     # Detection process
+                    prob_detection = jax.nn.sigmoid(
+                        reshape_predictions(reg_det(obs_covs_flat), obs_shape)
+                        + site_re_det
+                        + obs_re
+                    )
                     f = numpyro.sample(
                         "f",
-                        dist.Bernoulli(
-                            z
-                            * jax.nn.sigmoid(
-                                reshape_predictions(reg_det(obs_covs_flat), obs_shape)
-                                + site_re_det
-                                + obs_re
-                            )
-                        ),  # type: ignore
+                        dist.ZeroInflatedDistribution(
+                            dist.Bernoulli(probs=prob_detection), gate=1.0 - z
+                        ),
                         infer={"enumerate": "parallel"},
                     )
 

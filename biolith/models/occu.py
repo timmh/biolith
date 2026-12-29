@@ -225,20 +225,24 @@ def occu(
                             + obs_re
                         ),
                     )
-                    prob_detection_fp = numpyro.deterministic(
-                        "prob_detection_fp",
-                        1
-                        - (1 - z * prob_detection)
-                        * (1 - prob_fp_constant)
-                        * (1 - (1 - z) * prob_fp_unoccupied),
-                    )
+                    if false_positives_constant or false_positives_unoccupied:
+                        prob_detection_fp = numpyro.deterministic(
+                            "prob_detection_fp",
+                            1
+                            - (1 - z * prob_detection)
+                            * (1 - prob_fp_constant)
+                            * (1 - (1 - z) * prob_fp_unoccupied),
+                        )
+                        detection = dist.Bernoulli(probs=prob_detection_fp)
+                    else:
+                        # dist.Bernoulli clips p=0. To mitigate, we set the gate argument to make absence rule out every positive detection, even for long histories
+                        numpyro.deterministic("prob_detection_fp", z * prob_detection)
+                        detection = dist.ZeroInflatedDistribution(
+                            dist.Bernoulli(probs=prob_detection), gate=1.0 - z
+                        )
 
                     with mask_missing_obs(obs):
-                        numpyro.sample(
-                            "y",
-                            dist.Bernoulli(prob_detection_fp),  # type: ignore
-                            obs=obs,
-                        )
+                        numpyro.sample("y", detection, obs=obs)
 
 
 def simulate(

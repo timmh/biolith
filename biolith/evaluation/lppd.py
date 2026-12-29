@@ -18,9 +18,8 @@ def _pack(value, dims):
 def _log_prob(site):
     fn, value = site["fn"], site["value"]
     log_prob = fn.log_prob(value)
-    if isinstance(getattr(fn, "base_dist", fn), (dist.BernoulliProbs, dist.Poisson)):
-        # At a point mass NumPyro may clip impossible events (Bernoulli) or
-        # evaluate 0 * log(0) (Poisson). Preserve masked entries, already zero.
+    if isinstance(getattr(fn, "base_dist", fn), dist.Poisson):
+        # At rate zero NumPyro may evaluate 0 * log(0). Preserve masked entries.
         point_mass = jnp.where(value == fn.mean, 0.0, -jnp.inf)
         log_prob = jnp.where((fn.variance == 0) & (log_prob != 0), point_mass, log_prob)
     if site["scale"] is not None:
@@ -44,8 +43,9 @@ def _marginalize(model_trace, parameters, pointwise_plates):
         elif site["infer"].get("is_auxiliary"):
             auxiliary_plates.update(frame.name for frame in site["cond_indep_stack"])
         else:
-            # Biolith masks missing observations and covariates with NaN.
-            observations.append(_pack(jnp.isfinite(site["value"]), dims))
+            # Biolith masks missing observations and covariates with NaN.Integer observations use the mask explicitly.
+            observed = site["infer"].get("observed_mask", jnp.isfinite(site["value"]))
+            observations.append(_pack(observed, dims))
 
         for frame in site["cond_indep_stack"]:
             sizes[frame.name] = frame.size
