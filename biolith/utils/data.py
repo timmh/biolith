@@ -121,6 +121,8 @@ def prepare_data(site_covs=None, obs_covs=None, obs=None, session_duration=None)
         elif name in ("obs", "session_duration"):
             if arr.ndim == 2:
                 arr = arr[:, None, :]
+            if name == "obs" and arr.ndim == 3:
+                arr = arr[None, ...]
         return arr
 
     obs_covs = _ensure_season_dim(obs_covs, "obs_covs")

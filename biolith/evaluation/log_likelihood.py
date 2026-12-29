@@ -9,10 +9,10 @@ from numpyro.infer import log_likelihood as numpyro_log_likelihood
 def log_likelihood(
     model_fn: Callable,
     posterior_samples: Dict[str, jnp.ndarray],
-    observation_keys: set = {"y", "s"},
+    observation_keys: set = {"y", "s", "y_pc", "y_aru", "scores"},
     **kwargs,
 ) -> dict[str, jnp.ndarray]:
-    r"""Calculates the log likelihood of observations given a fitted model.
+    r"""Calculate the log likelihood conditional on the supplied latent states.
 
     Parameters
     ----------
@@ -27,12 +27,12 @@ def log_likelihood(
     Examples
     --------
     >>> from biolith.models import simulate, occu
-    >>> from biolith.utils import fit, predict
-    >>> from biolith.evaluation import lppd
+    >>> from biolith.utils import fit
+    >>> from biolith.evaluation.residuals import sample_latent_states
     >>> data, _ = simulate()
     >>> results = fit(occu, **data)
-    >>> preds = predict(occu, results.mcmc, **data)
-    >>> log_likelihood(occu, preds, **data)
+    >>> draws = sample_latent_states(occu, results.mcmc, **data)
+    >>> log_lik = log_likelihood(occu, draws, **data)
     """
 
     # Ensure posterior_samples does not contain observed samples,

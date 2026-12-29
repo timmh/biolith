@@ -1,9 +1,13 @@
+from contextlib import nullcontext
 from typing import Callable
 
 import jax
+from numpyro.handlers import uncondition
 from numpyro.infer import Predictive
 
 from .data import prepare_data, rename_samples
+from .misc import time_limit
+from .modeling import prediction_mode
 
 
 def predict(
@@ -32,7 +36,7 @@ def predict(
     obs_covs:
         Array or Pandas DataFrame containing observation-level covariates.
     obs:
-        Array or Pandas DataFrame containing the observed data.
+        Array or Pandas DataFrame containing the observed data. Only used for inferring shapes for inference.
     session_duration:
         Array or Pandas DataFrame containing the session duration for each observation.
     num_samples:
@@ -40,9 +44,7 @@ def predict(
     random_seed:
         Seed used for the random number generator.
     infer_discrete:
-        Whether to only sample discrete variables. For the abundance models
-        this returns forward draws of ``N_i`` and ``y`` from the full Poisson
-        and observation processes.
+        Whether to return only discrete variables. The abundance models draw ``N_i`` from the full Poisson distribution even when a cutoff was used for fitting.
     timeout:
         Optional timeout (in seconds) for the prediction step.
     **kwargs:
@@ -59,7 +61,7 @@ def predict(
     >>> from biolith.utils import fit, predict
     >>> data, _ = simulate()
     >>> results = fit(occu, **data, num_samples=10, num_warmup=10, num_chains=1)
-    >>> preds = predict(occu, results.mcmc, **data, num_samples=5)
+    >>> preds = predict(occu, results.mcmc, **data, num_samples=10)
     """
 
     site_covs, obs_covs, obs, session_duration, site_covs_names, obs_covs_names = (
@@ -68,16 +70,23 @@ def predict(
 
     return_sites = None
     if infer_discrete:
-        from biolith.models import nmixture, occu_rn
+        from biolith.models import nmixture, occu, occu_comb, occu_cop, occu_cs, occu_rn
 
-        # Forward draws of N have unbounded support, so they cannot be
-        # enumerated by infer_discrete. Sample them and keep the discrete sites.
-        if model_fn in (nmixture, occu_rn):
+        # Filter forward draws for all built-in models. Enumeration would
+        # retain missing-visit masks and cannot handle unbounded counts.
+        return_sites = {
+            occu: ("z", "y"),
+            nmixture: ("N_i", "y"),
+            occu_rn: ("N_i", "y"),
+            occu_cop: ("z", "y"),
+            occu_cs: ("z", "f"),
+            occu_comb: ("z", "y_pc", "y_aru"),
+        }.get(model_fn)
+        if return_sites is not None:
             infer_discrete = False
-            return_sites = ("N_i", "y")
 
     predictive = Predictive(
-        model_fn,
+        uncondition(model_fn),
         posterior_samples=mcmc.get_samples(),
         num_samples=num_samples,
         infer_discrete=infer_discrete,
@@ -89,17 +98,11 @@ def predict(
         obs=obs,
         session_duration=session_duration,
     )
-    valid_arguments = {
-        k: v for k, v in arguments.items() if v is not None and k != "obs"
-    }
+    valid_arguments = {k: v for k, v in arguments.items() if v is not None}
     rng_key = jax.random.PRNGKey(random_seed)
 
-    if timeout is not None:
-        from .misc import time_limit
-
-        with time_limit(timeout):
-            samples = predictive(rng_key, **valid_arguments, **kwargs)
-    else:
+    deadline = time_limit(timeout) if timeout is not None else nullcontext()
+    with prediction_mode(True), deadline:
         samples = predictive(rng_key, **valid_arguments, **kwargs)
 
     samples = rename_samples(samples, site_covs_names, obs_covs_names)

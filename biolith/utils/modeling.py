@@ -1,8 +1,12 @@
 import math
 from contextlib import contextmanager
 
+import jax
 import jax.numpy as jnp
 from numpyro.handlers import mask
+
+# Context manager for marking when models are being run during inference, useful for latent abundance models
+prediction_mode = jax.make_user_context(default_value=False)
 
 
 @contextmanager

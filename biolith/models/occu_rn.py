@@ -14,7 +14,11 @@ from biolith.utils.distributions import (
     sample_abundance,
     validate_max_abundance,
 )
-from biolith.utils.modeling import flatten_covariates, reshape_predictions
+from biolith.utils.modeling import (
+    flatten_covariates,
+    prediction_mode,
+    reshape_predictions,
+)
 from biolith.utils.spatial import sample_spatial_effects, simulate_spatial_effects
 
 
@@ -60,7 +64,7 @@ def occu_rn(
     false_positives_constant : bool
         Flag indicating whether to model a constant false positive rate.
     max_abundance : int
-        Maximum abundance cutoff for the Poisson distribution.
+        Upper bound for abundance enumeration during fitting. ``predict`` draws from the full Poisson distribution.
     obs : jnp.ndarray, optional
         Observation matrix of shape (n_species, n_sites, n_periods, n_replicates) or None.
     n_species : int
@@ -114,6 +118,8 @@ def occu_rn(
     n_obs_covs = obs_covs.shape[3]
     if obs is not None:
         n_species = obs.shape[0]
+        if prediction_mode.value:
+            obs = None
 
     # Mask observations where covariates are missing
     obs_mask = (

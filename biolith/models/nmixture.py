@@ -15,6 +15,7 @@ from biolith.utils.distributions import (
 from biolith.utils.modeling import (
     flatten_covariates,
     mask_missing_obs,
+    prediction_mode,
     reshape_predictions,
 )
 from biolith.utils.spatial import sample_spatial_effects, simulate_spatial_effects
@@ -57,7 +58,7 @@ def nmixture(
     ell : float
         Half-width of the spatial approximation domain, which must contain coords.
     max_abundance : int
-        Maximum abundance cutoff for the Poisson distribution.
+        Upper bound for abundance enumeration during fitting. ``predict`` draws from the full Poisson distribution.
     obs : jnp.ndarray, optional
         Observation matrix of shape (n_species, n_sites, n_periods, n_replicates) or None.
     n_species : int
@@ -108,6 +109,8 @@ def nmixture(
     n_obs_covs = obs_covs.shape[3]
     if obs is not None:
         n_species = obs.shape[0]
+        if prediction_mode.value:
+            obs = None
 
     assert (
         n_sites == site_covs.shape[0] == obs_covs.shape[0]
