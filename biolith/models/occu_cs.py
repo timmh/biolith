@@ -48,10 +48,10 @@ def occu_cs(
         Site-level covariates (n_sites, n_site_covs).
     obs_covs : jnp.ndarray
         Observation covariates (n_sites, n_periods, n_replicates, n_obs_covs).
-    coords : Optional[jnp.ndarray]
-        Site coordinates for spatial effects (n_sites, 2) or None.
+    coords : jnp.ndarray, optional
+        Site coordinates for the spatial effect, typically of shape (n_sites, 2).
     ell : float
-        Optional distance matrix parameter.
+        Half-width of the spatial approximation domain, which must contain coords.
     obs : Optional[jnp.ndarray]
         Observations (n_species, n_sites, n_periods, n_replicates) or None.
     n_species : int
@@ -69,7 +69,7 @@ def occu_cs(
     prior_sigma : dist.Distribution or Tuple[dist.Distribution]
         Prior for standard deviations of continuous scores.
     prior_gp_sd : dist.Distribution
-        Prior distribution for the spatial random effect scale.
+        Prior distribution for the spatial standard deviation.
     prior_gp_length : dist.Distribution
         Prior distribution for the spatial kernel length scale.
     site_random_effects : bool

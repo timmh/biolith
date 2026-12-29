@@ -5,7 +5,6 @@ import jax.numpy as jnp
 import numpy as np
 import numpyro
 import numpyro.distributions as dist
-import pytest
 
 from biolith.regression import AbstractRegression, LinearRegression
 from biolith.utils.distributions import RightTruncatedPoisson
@@ -53,9 +52,9 @@ def occu_rn(
         An array of observation-level covariates of shape
         (n_sites, n_periods, n_replicates, n_obs_covs).
     coords : jnp.ndarray, optional
-        Coordinates for a spatial random effect when provided.
+        Site coordinates for the spatial effect, typically of shape (n_sites, 2).
     ell : float
-        Spatial kernel length scale used if coords is provided.
+        Half-width of the spatial approximation domain, which must contain coords.
     false_positives_constant : bool
         Flag indicating whether to model a constant false positive rate.
     max_abundance : int
@@ -74,10 +73,8 @@ def occu_rn(
         Class for the detection regression model, defaults to LinearRegression.
     prior_prob_fp_constant : numpyro.distributions.Distribution
         Prior distribution for the constant false positive rate.
-    prior_prob_fp_unoccupied : numpyro.distributions.Distribution
-        Prior distribution for the false positive rate in unoccupied sites.
     prior_gp_sd : numpyro.distributions.Distribution
-        Prior distribution for the spatial random effect scale.
+        Prior distribution for the spatial standard deviation.
     prior_gp_length : numpyro.distributions.Distribution
         Prior distribution for the spatial kernel length scale.
     site_random_effects : bool
@@ -419,14 +416,36 @@ def test_occu_multi_species():
     assert results.samples["abundance"].shape[-1] == 2
 
 
-# TODO: fix this test
-@pytest.mark.skip(reason="Skipping test for spatial model")
 def test_occu_spatial():
-    data, true_params = simulate_rn(simulate_missing=True, spatial=True)
+    from numpyro.infer.initialization import init_to_mean
 
     from biolith.utils import fit
 
-    results = fit(occu_rn, **data, timeout=600)
+    # Spread the 52 visits across four independent abundance draws per site.
+    # Moderate spatial variation keeps high-count sites from dominating the mean.
+    data, true_params = simulate_rn(
+        simulate_missing=True,
+        spatial=True,
+        gp_sd=0.5,
+        n_periods=4,
+        deployment_days_per_site=91,
+    )
+    # Keep enumeration small while covering the upper tail of every site's count.
+    max_abundance = 20
+    peak = true_params["abundance"].max()
+    assert peak + 5 * np.sqrt(peak) < max_abundance
+    results = fit(
+        occu_rn,
+        **data,
+        max_abundance=max_abundance,
+        # Put 95% of length scales within the width of the simulated unit square.
+        prior_gp_length=dist.HalfNormal(0.5),
+        num_chains=1,
+        num_warmup=200,
+        num_samples=200,
+        init_strategy=init_to_mean,
+        timeout=600,
+    )
 
     assert np.allclose(
         results.samples["abundance"].mean(),

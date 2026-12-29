@@ -49,9 +49,9 @@ def nmixture(
         An array of observation-level covariates of shape
         (n_sites, n_periods, n_replicates, n_obs_covs).
     coords : jnp.ndarray, optional
-        Coordinates for a spatial random effect when provided.
+        Site coordinates for the spatial effect, typically of shape (n_sites, 2).
     ell : float
-        Spatial kernel length scale used if coords is provided.
+        Half-width of the spatial approximation domain, which must contain coords.
     max_abundance : int
         Maximum abundance cutoff for the Poisson distribution.
     obs : jnp.ndarray, optional
@@ -67,7 +67,7 @@ def nmixture(
     regressor_det : Type[AbstractRegression]
         Class for the detection regression model, defaults to LinearRegression.
     prior_gp_sd : numpyro.distributions.Distribution
-        Prior distribution for the spatial random effect scale.
+        Prior distribution for the spatial standard deviation.
     prior_gp_length : numpyro.distributions.Distribution
         Prior distribution for the spatial kernel length scale.
     site_random_effects : bool

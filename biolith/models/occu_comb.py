@@ -60,9 +60,9 @@ def occu_comb(
         Continuous score observations of shape (n_species, n_sites, n_periods,
         scores_replicates).
     coords : jnp.ndarray, optional
-        Coordinates for a spatial random effect when provided, shape (n_sites, 2).
+        Site coordinates for the spatial effect, typically of shape (n_sites, 2).
     ell : float
-        Spatial kernel length scale used if coords is provided.
+        Half-width of the spatial approximation domain, which must contain coords.
     PC_obs : jnp.ndarray, optional
         Point count observations of shape (n_species, n_sites, n_periods,
         PC_replicates) or None.
@@ -91,7 +91,7 @@ def occu_comb(
     prior_sigma : dist.Distribution | Tuple[dist.Distribution]
         Prior for the per-species standard deviation of continuous scores.
     prior_gp_sd : dist.Distribution
-        Prior distribution for the spatial random effects scale.
+        Prior distribution for the spatial standard deviation.
     prior_gp_length : dist.Distribution
         Prior distribution for the spatial kernel length scale.
     site_random_effects : bool

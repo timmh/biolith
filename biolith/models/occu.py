@@ -5,7 +5,6 @@ import jax.numpy as jnp
 import numpy as np
 import numpyro
 import numpyro.distributions as dist
-import pytest
 
 from biolith.regression import AbstractRegression, LinearRegression
 from biolith.utils.modeling import (
@@ -54,13 +53,13 @@ def occu(
         An array of observation-level covariates of shape
         (n_sites, n_periods, n_replicates, n_obs_covs).
     coords : jnp.ndarray, optional
-        Coordinates for a spatial random effect when provided.
+        Site coordinates for the spatial effect, typically of shape (n_sites, 2).
     ell : float
-        Spatial kernel length scale used if coords is provided.
+        Half-width of the spatial approximation domain, which must contain coords.
     false_positives_constant : bool
         Flag indicating whether to model a constant false positive rate.
     false_positives_unoccupied : bool
-        Flag indicating whether to model false positives in unoccupied sites.
+        Model false positives only at unoccupied sites.
     obs : jnp.ndarray, optional
         Observation matrix of shape (n_species, n_sites, n_periods, n_replicates) or None.
     n_species : int
@@ -78,7 +77,7 @@ def occu(
     prior_prob_fp_unoccupied : numpyro.distributions.Distribution
         Prior distribution for the false positive rate in unoccupied sites.
     prior_gp_sd : numpyro.distributions.Distribution
-        Prior distribution for the spatial random effect scale.
+        Prior distribution for the spatial standard deviation.
     prior_gp_length : numpyro.distributions.Distribution
         Prior distribution for the spatial kernel length scale.
     site_random_effects : bool
@@ -149,7 +148,7 @@ def occu(
         else 0
     )
 
-    # Model false positive rate only for occupied sites
+    # Model false positive rate only for unoccupied sites
     prob_fp_unoccupied = (
         numpyro.sample("prob_fp_unoccupied", prior_prob_fp_unoccupied)
         if false_positives_unoccupied
@@ -524,21 +523,29 @@ def test_occu_fp_constant():
     )
 
 
-# TODO: fix this test
-@pytest.mark.skip(reason="Skipping test for false positives at unoccupied sites")
 def test_occu_fp_unoccupied():
+    from numpyro.infer.initialization import init_to_mean
+
+    from biolith.utils import fit
+
     prob_fp_unoccupied = 0.1
     data, true_params = simulate(
         simulate_missing=True, prob_fp_unoccupied=prob_fp_unoccupied
     )
 
-    from biolith.utils import fit
-
-    results = fit(occu, **data, false_positives_unoccupied=True, timeout=600)
+    # The prior means start each chain with detection above the false positive rate.
+    results = fit(
+        occu,
+        **data,
+        false_positives_unoccupied=True,
+        init_strategy=init_to_mean,
+        timeout=600,
+    )
 
     assert np.allclose(results.samples["psi"].mean(), true_params["z"].mean(), atol=0.1)
+    by_chain = results.mcmc.get_samples(group_by_chain=True)
     assert np.allclose(
-        results.samples["prob_fp_unoccupied"].mean(),
+        by_chain["prob_fp_unoccupied"].mean(axis=1),
         prob_fp_unoccupied,
         atol=0.1,
     )
@@ -573,6 +580,8 @@ def test_occu_spatial():
 
 
 def test_vs_spoccupancy():
+    import pytest
+
     data, true_params = simulate(simulate_missing=True)
 
     num_samples = 1000

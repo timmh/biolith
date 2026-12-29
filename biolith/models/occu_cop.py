@@ -51,10 +51,10 @@ def occu_cop(
         Per-site covariates, shape (n_sites, n_site_covs).
     obs_covs : jnp.ndarray
         Observation covariates, shape (n_sites, n_periods, n_replicates, n_obs_covs).
-    coords : Optional[jnp.ndarray], optional
-        Site coordinates for spatial effects, shape (n_sites, 2).
+    coords : jnp.ndarray, optional
+        Site coordinates for the spatial effect, typically of shape (n_sites, 2).
     ell : float
-        Spatial correlation length for the GP prior.
+        Half-width of the spatial approximation domain, which must contain coords.
     session_duration : Optional[jnp.ndarray], optional
         Duration of each sampling session, shape (n_sites, n_periods, n_replicates).
     false_positives_constant : bool
@@ -78,7 +78,7 @@ def occu_cop(
     prior_rate_fp_unoccupied : dist.Distribution
         Prior for the false positive rate parameter in unoccupied sites.
     prior_gp_sd : dist.Distribution
-        Prior distribution for the spatial random effect scale.
+        Prior distribution for the spatial standard deviation.
     prior_gp_length : dist.Distribution
         Prior distribution for the spatial kernel length scale.
     site_random_effects : bool
@@ -282,7 +282,7 @@ def simulate_cop(
     >>> from biolith.models import simulate_cop
     >>> data, params = simulate_cop()
     >>> sorted(data.keys())
-    ['coords', 'ell', 'obs', 'obs_covs', 'session_duration', 'site_covs']
+    ['coords', 'ell', 'false_positives_constant', 'obs', 'obs_covs', 'session_duration', 'site_covs']
     """
 
     # Initialize random number generator
