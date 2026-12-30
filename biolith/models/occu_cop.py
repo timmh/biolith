@@ -435,11 +435,25 @@ def test_occu_cop_zero_rate():
 
 
 def test_occu():
-    data, true_params = simulate_cop(simulate_missing=True)
+    from numpyro.diagnostics import split_gelman_rubin
+    from numpyro.infer.initialization import init_to_mean
 
     from biolith.utils import fit
 
-    results = fit(occu_cop, **data, timeout=600)
+    data, true_params = simulate_cop(simulate_missing=True)
+
+    results = fit(
+        occu_cop,
+        **data,
+        prior_rate_fp_unoccupied=dist.Exponential(rate=8.0),
+        init_strategy=init_to_mean,
+        num_warmup=500,
+        num_samples=500,
+        timeout=600,
+    )
+    chains = results.mcmc.get_samples(group_by_chain=True)
+    r_hat = split_gelman_rubin(np.asarray(chains["rate_fp_unoccupied"]))
+    assert r_hat < 1.05
 
     assert np.allclose(results.samples["psi"].mean(), true_params["z"].mean(), atol=0.1)
     assert np.allclose(
@@ -497,11 +511,31 @@ def test_occu_multi_species():
 
 
 def test_occu_spatial():
-    data, true_params = simulate_cop(simulate_missing=True, spatial=True)
+    from numpyro.diagnostics import split_gelman_rubin
+    from numpyro.infer.initialization import init_to_mean
 
     from biolith.utils import fit
 
-    results = fit(occu_cop, **data, timeout=600)
+    # Spread 52 visits over four occupancy draws per site sharing one spatial field.
+    data, true_params = simulate_cop(
+        simulate_missing=True,
+        spatial=True,
+        n_periods=4,
+        deployment_days_per_site=91,
+    )
+
+    results = fit(
+        occu_cop,
+        **data,
+        prior_rate_fp_unoccupied=dist.Exponential(rate=8.0),
+        init_strategy=init_to_mean,
+        num_warmup=500,
+        num_samples=500,
+        timeout=600,
+    )
+    chains = results.mcmc.get_samples(group_by_chain=True)
+    r_hat = split_gelman_rubin(np.asarray(chains["rate_fp_unoccupied"]))
+    assert r_hat < 1.05
 
     assert np.allclose(results.samples["psi"].mean(), true_params["z"].mean(), atol=0.1)
     assert np.allclose(results.samples["gp_sd"].mean(), true_params["gp_sd"], atol=1.0)

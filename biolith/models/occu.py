@@ -776,8 +776,17 @@ def test_regression_methods():
 
     data, true_params = simulate(simulate_missing=True)
 
+    # A short chain checks integration. Each regressor has its own recovery tests.
     for reg_class in [LinearRegression, MLPRegression, BARTRegression]:
-        results = fit(occu, **data, regressor_occ=reg_class, num_chains=1, timeout=600)
+        results = fit(
+            occu,
+            **data,
+            regressor_occ=reg_class,
+            num_chains=1,
+            num_warmup=100,
+            num_samples=100,
+            timeout=600,
+        )
         assert np.allclose(
             results.samples["psi"].mean(), true_params["z"].mean(), atol=0.1
         )
