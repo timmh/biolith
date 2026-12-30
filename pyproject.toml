@@ -43,6 +43,7 @@ dev = [
     "pylint",
     "pyright",
     "pytest",
+    "pytest-xdist",
     "sphinx",
     "sphinx_rtd_theme",
     "myst_parser",

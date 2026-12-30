@@ -35,6 +35,6 @@ jobs:
     - name: Install Python dependencies
       run: |
         pip install -e .[dev,extras]
-    - name: Test with unittest
+    - name: Test with pytest
       run: |
-        pytest
+        pytest -n auto
