@@ -1,10 +1,10 @@
 [build-system]
-requires = ["setuptools>=45", "wheel", "setuptools_scm[toml]>=6.2"]
+requires = ["setuptools>=80", "setuptools-scm>=8"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "biolith"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Bayesian Ecological Modeling in Python"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -65,6 +65,9 @@ conflicts = [
 
 [tool.setuptools]
 packages = {find = {}}
+
+[tool.setuptools_scm]
+parentdir_prefix_version = "biolith-"
 
 [tool.pytest.ini_options]
 python_files = ["*.py"]
