@@ -7,7 +7,7 @@ name = "biolith"
 version = "0.1.0"
 description = "Bayesian Ecological Modeling in Python"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = {text = "MIT"}
 authors = [
     {name = "Timm Haucke", email = "haucke@mit.edu"}
@@ -23,16 +23,16 @@ dependencies = [
     "numpy>=2",
     "scipy",
     "pandas>=2",
-    "jax>=0.5.0",  # Base CPU version
-    "numpyro>=0.18.0",
+    "jax>=0.9.2",  # Base CPU version
+    "numpyro>=0.20.0",
     "funsor>=0.4.5",
 ]
 
 [project.optional-dependencies]
-cuda12 = ["jax[cuda12]>=0.5.0"]
-cuda13 = ["jax[cuda13]>=0.5.0"]
-tpu = ["jax[tpu]>=0.5.0"]
-rocm = ["jax[rocm]>=0.5.0"]
+cuda12 = ["jax[cuda12]>=0.9.2"]
+cuda13 = ["jax[cuda13]>=0.9.2"]
+tpu = ["jax[tpu]>=0.9.2"]
+rocm = ["jax[rocm7-local]>=0.9.2"]
 
 extras = ["matplotlib", "rpy2"]
 
