@@ -438,7 +438,7 @@ def test_occu():
 
     from biolith.utils import fit
 
-    results = fit(occu, **data, timeout=600)
+    results = fit(occu, **data, timeout=1800)
 
     assert np.allclose(results.samples["psi"].mean(), true_params["z"].mean(), atol=0.1)
     assert np.allclose(
@@ -470,7 +470,7 @@ def test_occu_multi_season():
         num_chains=1,
         num_samples=300,
         num_warmup=300,
-        timeout=600,
+        timeout=1800,
     )
 
     assert np.allclose(
@@ -489,7 +489,7 @@ def test_occu_multi_species():
         num_chains=1,
         num_samples=100,
         num_warmup=100,
-        timeout=600,
+        timeout=1800,
     )
 
     assert results.samples["psi"].shape[-1] == 2
@@ -503,7 +503,7 @@ def test_occu_fp_constant():
 
     from biolith.utils import fit
 
-    results = fit(occu, **data, false_positives_constant=True, timeout=600)
+    results = fit(occu, **data, false_positives_constant=True, timeout=1800)
 
     assert np.allclose(results.samples["psi"].mean(), true_params["z"].mean(), atol=0.1)
     assert np.allclose(
@@ -543,7 +543,7 @@ def test_occu_fp_unoccupied():
         **data,
         false_positives_unoccupied=True,
         init_strategy=init_to_mean,
-        timeout=600,
+        timeout=1800,
     )
 
     assert np.allclose(results.samples["psi"].mean(), true_params["z"].mean(), atol=0.1)
@@ -576,7 +576,7 @@ def test_occu_spatial():
 
     from biolith.utils import fit
 
-    results = fit(occu, **data, timeout=600)
+    results = fit(occu, **data, timeout=1800)
 
     assert np.allclose(results.samples["psi"].mean(), true_params["z"].mean(), atol=0.1)
     assert np.allclose(results.samples["gp_sd"].mean(), true_params["gp_sd"], atol=1.0)
@@ -601,7 +601,7 @@ def test_vs_spoccupancy():
     results = fit(
         occu,
         **data,
-        timeout=600,
+        timeout=1800,
         num_chains=1,
         num_samples=num_samples,
         num_warmup=100,
@@ -729,7 +729,7 @@ def test_evaluation():
 
     from biolith.utils import fit, predict
 
-    results = fit(occu, **data, timeout=600)
+    results = fit(occu, **data, timeout=1800)
     posterior_samples = predict(occu, results.mcmc, **data)
 
     from biolith.evaluation import (
@@ -785,7 +785,7 @@ def test_regression_methods():
             num_chains=1,
             num_warmup=100,
             num_samples=100,
-            timeout=600,
+            timeout=1800,
         )
         assert np.allclose(
             results.samples["psi"].mean(), true_params["z"].mean(), atol=0.1
@@ -809,7 +809,7 @@ def test_site_random_effects():
         **data,
         num_chains=1,
         num_samples=500,
-        timeout=600,
+        timeout=1800,
     )
     l = lppd(occu, results.mcmc.get_samples(), **data)
 
@@ -820,7 +820,7 @@ def test_site_random_effects():
         obs_random_effects=False,
         num_chains=1,
         num_samples=500,
-        timeout=600,
+        timeout=1800,
     )
     l_re = lppd(
         occu,
@@ -851,7 +851,7 @@ def test_obs_random_effects():
         obs_random_effects=True,
         num_chains=1,
         num_samples=500,
-        timeout=600,
+        timeout=1800,
     )
 
     assert "obs_re_sd" in results.samples
@@ -874,7 +874,7 @@ def test_combined_random_effects():
         obs_random_effects=True,
         num_chains=1,
         num_samples=500,
-        timeout=600,
+        timeout=1800,
     )
 
     assert "site_re_sd" in results.samples

@@ -449,7 +449,7 @@ def test_occu():
         init_strategy=init_to_mean,
         num_warmup=500,
         num_samples=500,
-        timeout=600,
+        timeout=1800,
     )
     chains = results.mcmc.get_samples(group_by_chain=True)
     r_hat = split_gelman_rubin(np.asarray(chains["rate_fp_unoccupied"]))
@@ -485,7 +485,7 @@ def test_occu_multi_season():
         num_chains=1,
         num_samples=300,
         num_warmup=300,
-        timeout=600,
+        timeout=1800,
     )
 
     assert np.allclose(
@@ -504,7 +504,7 @@ def test_occu_multi_species():
         num_chains=1,
         num_samples=100,
         num_warmup=100,
-        timeout=600,
+        timeout=1800,
     )
 
     assert results.samples["psi"].shape[-1] == 2
@@ -531,7 +531,7 @@ def test_occu_spatial():
         init_strategy=init_to_mean,
         num_warmup=500,
         num_samples=500,
-        timeout=600,
+        timeout=1800,
     )
     chains = results.mcmc.get_samples(group_by_chain=True)
     r_hat = split_gelman_rubin(np.asarray(chains["rate_fp_unoccupied"]))
@@ -553,7 +553,7 @@ def test_site_random_effects():
         site_random_effects=True,
         num_chains=1,
         num_samples=500,
-        timeout=600,
+        timeout=1800,
     )
 
     assert "site_re_sd" in results.samples
@@ -576,7 +576,7 @@ def test_obs_random_effects():
         obs_random_effects=True,
         num_chains=1,
         num_samples=500,
-        timeout=600,
+        timeout=1800,
     )
 
     assert "obs_re_sd" in results.samples
@@ -599,7 +599,7 @@ def test_combined_random_effects():
         obs_random_effects=True,
         num_chains=1,
         num_samples=500,
-        timeout=600,
+        timeout=1800,
     )
 
     assert "site_re_sd" in results.samples

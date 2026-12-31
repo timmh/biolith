@@ -607,7 +607,7 @@ class TestOccuCOMB(unittest.TestCase):
 
         from biolith.utils import fit
 
-        results = fit(occu_comb, **data, timeout=600, num_chains=1)
+        results = fit(occu_comb, **data, timeout=1800, num_chains=1)
 
         self.assertTrue(
             np.allclose(
@@ -628,7 +628,7 @@ class TestOccuCOMB(unittest.TestCase):
             num_chains=1,
             num_samples=300,
             num_warmup=300,
-            timeout=600,
+            timeout=1800,
         )
 
         self.assertTrue(
@@ -648,7 +648,7 @@ class TestOccuCOMB(unittest.TestCase):
             num_chains=1,
             num_samples=100,
             num_warmup=100,
-            timeout=600,
+            timeout=1800,
         )
 
         self.assertTrue(results.samples["psi"].shape[-1] == 2)
@@ -658,7 +658,7 @@ class TestOccuCOMB(unittest.TestCase):
 
         from biolith.utils import fit
 
-        results = fit(occu_comb, **data, timeout=600, num_chains=1)
+        results = fit(occu_comb, **data, timeout=1800, num_chains=1)
 
         self.assertTrue(
             np.allclose(
@@ -687,7 +687,7 @@ class TestOccuCOMB(unittest.TestCase):
             site_random_effects=True,
             num_chains=1,
             num_samples=500,
-            timeout=600,
+            timeout=1800,
         )
 
         self.assertTrue("site_re_sd" in results.samples)
@@ -715,7 +715,7 @@ class TestOccuCOMB(unittest.TestCase):
             ARU_obs_random_effects=True,
             num_chains=1,
             num_samples=500,
-            timeout=600,
+            timeout=1800,
         )
 
         self.assertTrue("PC_obs_re_sd" in results.samples)

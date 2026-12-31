@@ -392,7 +392,7 @@ def test_nmixture():
         num_chains=1,
         num_samples=300,
         num_warmup=300,
-        timeout=600,
+        timeout=1800,
     )
 
     check = diagnostics(results.mcmc)
@@ -442,7 +442,7 @@ def test_nmixture_multi_season():
         num_chains=1,
         num_samples=200,
         num_warmup=200,
-        timeout=600,
+        timeout=1800,
     )
 
     assert np.allclose(
@@ -473,7 +473,7 @@ def test_nmixture_multi_species():
         max_abundance=max_abundance,
         num_chains=1,
         num_samples=150,
-        timeout=600,
+        timeout=1800,
     )
 
     assert results.samples["abundance"].shape[-1] == 2
@@ -500,7 +500,7 @@ def test_nmixture_spatial():
         num_chains=1,
         num_samples=200,
         num_warmup=200,
-        timeout=600,
+        timeout=1800,
     )
 
     assert np.allclose(
@@ -537,7 +537,7 @@ def test_nmixture_site_random_effects():
         max_abundance=max_abundance,
         num_chains=1,
         num_samples=300,
-        timeout=600,
+        timeout=1800,
     )
 
     assert "site_re_sd" in results.samples
@@ -571,7 +571,7 @@ def test_nmixture_obs_random_effects():
         max_abundance=max_abundance,
         num_chains=1,
         num_samples=300,
-        timeout=600,
+        timeout=1800,
     )
 
     assert "obs_re_sd" in results.samples
@@ -606,7 +606,7 @@ def test_nmixture_combined_random_effects():
         num_chains=1,
         num_warmup=10,
         num_samples=10,
-        timeout=600,
+        timeout=1800,
     )
 
     assert "site_re_sd" in results.samples

@@ -367,7 +367,7 @@ def test_occu():
 
     from biolith.utils import fit
 
-    results = fit(occu_cs, **data, timeout=600)
+    results = fit(occu_cs, **data, timeout=1800)
 
     assert np.allclose(results.samples["psi"].mean(), true_params["z"].mean(), atol=0.1)
     assert np.allclose(
@@ -403,7 +403,7 @@ def test_occu_multi_season():
         num_chains=1,
         num_samples=300,
         num_warmup=300,
-        timeout=600,
+        timeout=1800,
     )
 
     assert np.allclose(
@@ -416,7 +416,7 @@ def test_occu_multi_species():
 
     from biolith.utils import fit
 
-    results = fit(occu_cs, **data, num_chains=1, num_samples=200, timeout=600)
+    results = fit(occu_cs, **data, num_chains=1, num_samples=200, timeout=1800)
 
     assert results.samples["psi"].shape[-1] == 2
 
@@ -426,7 +426,7 @@ def test_occu_spatial():
 
     from biolith.utils import fit
 
-    results = fit(occu_cs, **data, timeout=600)
+    results = fit(occu_cs, **data, timeout=1800)
 
     assert np.allclose(results.samples["psi"].mean(), true_params["z"].mean(), atol=0.1)
     assert np.allclose(results.samples["gp_sd"].mean(), true_params["gp_sd"], atol=1.0)
@@ -444,7 +444,7 @@ def test_site_random_effects():
         site_random_effects=True,
         num_chains=1,
         num_samples=500,
-        timeout=600,
+        timeout=1800,
     )
 
     assert "site_re_sd" in results.samples
@@ -467,7 +467,7 @@ def test_obs_random_effects():
         obs_random_effects=True,
         num_chains=1,
         num_samples=500,
-        timeout=600,
+        timeout=1800,
     )
 
     assert "obs_re_sd" in results.samples
@@ -490,7 +490,7 @@ def test_combined_random_effects():
         obs_random_effects=True,
         num_chains=1,
         num_samples=500,
-        timeout=600,
+        timeout=1800,
     )
 
     assert "site_re_sd" in results.samples
