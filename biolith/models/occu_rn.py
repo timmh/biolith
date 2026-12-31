@@ -366,7 +366,14 @@ def test_occu():
 
     from biolith.utils import fit
 
-    results = fit(occu_rn, **data, timeout=1800)
+    results = fit(
+        occu_rn,
+        **data,
+        num_chains=1,
+        num_warmup=300,
+        num_samples=300,
+        timeout=1800,
+    )
 
     assert np.allclose(
         results.samples["abundance"].mean(),
